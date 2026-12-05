@@ -20,6 +20,12 @@ It also sets up **signing PDFs with the same DSC token** outside the portals (se
 
 **Installing:** step-by-step commands for every distribution are in [INSTALL.md](INSTALL.md).
 
+**Windows (preview):** `windows/railway-dsc.ps1` does the same job on Windows 10/11 from Windows
+Terminal. There the vendors' own installers already make the signers work, so it installs them
+silently, adds the Java 8 that CrisSigner/IREPSSigner need, trusts the root certificates, closes
+the signer ports to the network with a firewall rule and runs a watchdog task. See
+[Windows](INSTALL.md#windows-preview) in INSTALL.md. Not yet tested on a Windows PC.
+
 ## Quick start on a new PC (Ubuntu)
 
 1. Download this repository (green **Code** button → *Download ZIP*) and unpack it, or

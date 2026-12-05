@@ -1,4 +1,4 @@
-# Installing the Railway DSC Signer Suite on any Linux
+# Installing the Railway DSC Signer Suite on any Linux (and Windows)
 
 This sets up the eOffice signer (NIC 4.1.8), CrisSigner and IREPSSigner, your DSC token's
 driver and PDF signing, and keeps them running. Current version: **4.9.1**.
@@ -160,3 +160,62 @@ railway-dsc uninstall --purge    # also removes the program files
 | Non-x86_64 (ARM) | The bundled Java and token drivers are x86_64 only; needs your own Java and an ARM token driver |
 
 If anything fails, send the output of `railway-dsc doctor` and `railway-dsc logs`.
+
+---
+
+## Windows (preview)
+
+Windows 10 or 11, 64-bit. **Not yet tested on a real Windows PC**: please report the output of
+the doctor (step 4) whatever happens.
+
+On Windows the vendors' installers make the signers work by themselves, so the Windows edition is
+one PowerShell script, `windows/railway-dsc.ps1`, that:
+
+- finds the vendors' installers and accepts only the tested builds (pinned SHA-256) or files with a
+  valid signature from the expected publisher (eMudhra, NIC, Longmai, Eclipse), then installs them
+  silently
+- installs Java 8 (Eclipse Temurin) for CrisSigner and IREPSSigner, which do not ship their own, and
+  gives CrisSigner the `jre` folder its launcher looks for
+- trusts eOfficeCA2022 and the CCA India 2022 roots, adds the `eoffsigner.eoffice.gov.in` hosts entry
+- adds a firewall rule that keeps ports 2039, 2175, 55101 and 55103 closed to other computers (the
+  browser on the same PC is not affected)
+- installs the mToken driver when an mToken is plugged in, and tells you which driver is missing for
+  other tokens
+- registers a watchdog task that checks every signer every 3 minutes and restarts one that stopped
+  answering
+
+**1. Get it.** Either the ready-made zip `railway-dsc-windows-0.1.0.zip` (415 MB, all installers and
+Java inside, private: same access as the Linux bundle,
+<https://github.com/rajmrec2002/railway-dsc-suite-private/releases/tag/windows-0.1.0>), or only the
+`windows` folder of this repository plus the vendors' installers in your `Downloads` folder:
+`CrisSigner.msi`, `IREPSSigner.msi`, NIC's `DigitalSignerService 4.1.8 Windows Installer x64.zip`
+(and/or the 7.0.6 zip), and for an mToken `mToken_Windows_driver.zip`. Java 8 is then downloaded.
+
+**2. Unzip** it (right-click > *Extract All*). Plug in your DSC token.
+
+**3. Install.** Double-click `install.cmd`, or in Windows Terminal (PowerShell) in that folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\railway-dsc.ps1 install -EOffice 4
+```
+
+Windows asks once for administrator rights. `-EOffice 4` is NIC 4.1.8 (railway eOffice, port
+55101), `7` is 7.0.6 (port 55103), `both` installs both (NIC's installers may replace each other;
+the installer tells you if that happened).
+
+**4. Check.** The install ends with the doctor; run it again at any time with `doctor.cmd` or:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\railway-dsc.ps1 doctor
+```
+
+Other commands: `restart` (restart the signers), `uninstall` (removes the watchdog task and firewall
+rule; the signers stay, remove them in *Settings > Apps*). Logs: `C:\ProgramData\railway-dsc\install.log`
+and `%LOCALAPPDATA%\railway-dsc\heal.log`.
+
+Running the Linux suite inside WSL is not recommended: the token would have to be attached to WSL
+again after every plug-in, and the PIN windows and the browser would cross the WSL boundary.
+
+Maintainers: `python3 -I windows/make_bundle.py` builds the zip on Linux from the installers in
+`~/Downloads` (pinned builds only, also taken from inside NIC's zips) and a checksum-verified
+Temurin 8.
