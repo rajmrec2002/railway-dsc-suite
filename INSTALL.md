@@ -1,7 +1,7 @@
 # Installing the Railway DSC Signer Suite on any Linux
 
 This sets up the eOffice signer (NIC 4.1.8), CrisSigner and IREPSSigner, your DSC token's
-driver and PDF signing, and keeps them running. Current version: **4.9.0**.
+driver and PDF signing, and keeps them running. Current version: **4.9.1**.
 
 - Run every command as **your normal desktop user**, not as root. The installer asks for your
   `sudo` password itself when it needs it.
@@ -13,8 +13,8 @@ There are two ways to install:
 
 | | A. Ready-made bundle (recommended) | B. From the public repository |
 |---|---|---|
-| Link | <https://github.com/rajmrec2002/railway-dsc-suite-private/releases/tag/v4.9.0> | <https://github.com/rajmrec2002/railway-dsc-suite> |
-| What you get | One file, `railway-dsc-suite-4.9.0.run` (334 MB), with everything inside: signers, Java, token drivers | The script and the Linux patch kit; you supply the vendors' installers |
+| Link | <https://github.com/rajmrec2002/railway-dsc-suite-private/releases/tag/v4.9.1> | <https://github.com/rajmrec2002/railway-dsc-suite> |
+| What you get | One file, `railway-dsc-suite-4.9.1.run` (383 MB), with everything inside: signers (eOffice 4.1.8 and 7.0.6, CRIS, IREPS), Java, token drivers | The script and the Linux patch kit; you supply the vendors' installers |
 | Access | Private: ask the maintainer to add your GitHub account | Open to everyone |
 
 ---
@@ -40,27 +40,27 @@ smart-card service (pcscd, CCID, OpenSC), NSS tools, cabextract and a PDF viewer
 ## Step 2A: install from the ready-made bundle
 
 **Download.** Open the
-[v4.9.0 release page](https://github.com/rajmrec2002/railway-dsc-suite-private/releases/tag/v4.9.0)
-while signed in to GitHub. Download `railway-dsc-suite-4.9.0.run` and
-`railway-dsc-suite-4.9.0.run.sha256` into `~/Downloads`.
+[v4.9.1 release page](https://github.com/rajmrec2002/railway-dsc-suite-private/releases/tag/v4.9.1)
+while signed in to GitHub. Download `railway-dsc-suite-4.9.1.run` and
+`railway-dsc-suite-4.9.1.run.sha256` into `~/Downloads`.
 
 If you use the GitHub command-line tool (`gh auth login` done once), this does the same:
 
 ```bash
 cd ~/Downloads
-gh release download v4.9.0 -R rajmrec2002/railway-dsc-suite-private
+gh release download v4.9.1 -R rajmrec2002/railway-dsc-suite-private
 ```
 
 **Check and install:**
 
 ```bash
 cd ~/Downloads
-sha256sum -c railway-dsc-suite-4.9.0.run.sha256      # must print: railway-dsc-suite-4.9.0.run: OK
-bash railway-dsc-suite-4.9.0.run install --eoffice=4
+sha256sum -c railway-dsc-suite-4.9.1.run.sha256      # must print: railway-dsc-suite-4.9.1.run: OK
+bash railway-dsc-suite-4.9.1.run install --eoffice=4
 ```
 
 The expected SHA-256 is
-`c1d27feba25442f5cc38708012eb4f27432d05382e27441f282624a474f6886d`. If the check does not
+`1cb66c7104de796c504c1e05aa29c8e5f3f80b7d727aafebab1c09e8ba9b3794`. If the check does not
 print `OK`, download the file again. Do not run it.
 
 The bundle contains vendor programs and keys. **Do not upload it or share it publicly.**
