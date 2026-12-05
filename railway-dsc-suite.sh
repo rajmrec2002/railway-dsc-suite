@@ -38,7 +38,7 @@
 set -u
 set -o pipefail
 
-SUITE_VERSION="4.9.0"
+SUITE_VERSION="4.9.1"
 MARKER="__PAYLOAD_BELOW__"
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
 
@@ -98,6 +98,7 @@ set_user_paths() {            # $1 = home directory
     LAF_JAR="$SHARE_DIR/laf-gtk.jar"
     SCALE_JAR="$SHARE_DIR/swing-scale.jar"
     CHAIN_JAR="$SHARE_DIR/chain-fill.jar"
+    LOOPBACK_JAR="$SHARE_DIR/loopback-bind.jar"
     CA_DIR="$SHARE_DIR/ca"                          # CA certificates for the chain agent; add your own here
     KIT_COPY="$SHARE_DIR/kit"
     DRV_CACHE="$SHARE_DIR/drivers"                  # verified vendor token drivers, <kind>/<lib>
@@ -614,6 +615,18 @@ write_chain_jar() {
         mv -f "$CA_DIR/suite-bundle.pem.tmp" "$CA_DIR/suite-bundle.pem" || { rm -f "$CA_DIR/suite-bundle.pem.tmp"; warn "could not write the CA certificate bundle"; }
 }
 
+# CrisSigner/IREPSSigner open their WebSocket port on every network interface; this patched
+# Java-WebSocket server class (source: extras/loopback-bind/) opens it on 127.0.0.1 only, which is
+# all their pages use. Without it anyone on the LAN could make the signer ask for the token PIN.
+LOOPBACK_JAR_SHA="ebddbc869fa195ed0c88e81ae3dab2dd057cd1ab7889a258d100933e6ef76b24"
+LOOPBACK_WSS_SHA="abb4c598e6b6a63ff8db1e31f0fa7ee56a15e48b08ad2188d172eb551c9ee27a"   # the class it replaces
+LOOPBACK_JAR_B64="UEsDBBQACAgIAAAAhV0AAAAAAAAAAAAAAAAJAAQATUVUQS1JTkYv/soAAAMAUEsHCAAAAAACAAAAAAAAAFBLAwQUAAgICAAAAIVdAAAAAAAAAAAAAAAAFAAAAE1FVEEtSU5GL01BTklGRVNULk1G803My0xLLS7RDUstKs7Mz7NSMNQz4OVyLkpNLElN0XWqBAqY6xnoGRnqGSpohCaV5pWUavJy8XIBAFBLBwijvJNQOgAAADkAAABQSwMECgAACAAAAACFXQAAAAAAAAAAAAAAAAQAAABvcmcvUEsDBAoAAAgAAAAAhV0AAAAAAAAAAAAAAAATAAAAb3JnL2phdmFfd2Vic29ja2V0L1BLAwQKAAAIAAAAAIVdAAAAAAAAAAAAAAAAGgAAAG9yZy9qYXZhX3dlYnNvY2tldC9zZXJ2ZXIvUEsDBBQACAgIAAAAhV0AAAAAAAAAAAAAAAAvAAAAb3JnL2phdmFfd2Vic29ja2V0L3NlcnZlci9XZWJTb2NrZXRTZXJ2ZXIuY2xhc3OtWglgk+X5f543ab40/Qq0nAGEUAqUHhQEr1JQTinScpRD8MCQhhJJk5qkHN63Mq95zAnOc2rnplPUplScoDhwnlPnnOc85jWnznkzpf/f831f0jSkpbi/mPd+nvd5n/t9vz617+FHiWiSuslFK3ieFNUa17jIxvOz0VkgIws1XuQijWuls9hFj3CtxktclMNLZc0yKY7XeLmLeptQKzQ+wUX5XCudEzU+ycknu6g/r3TxKeyVwVVS+KSo09jvoqHm2tUa17touIlljcYBFxWYM6dqvNZFoziYww0cklZYhhs1Pk3jiItKQB1HOebiJl4n3fVO3iD1RhcV80qNT3fRRD5DirBQfmYOn8Vn5/A5fK4U52l8fg5V8AWy4EIpLpLiYtntbNntItntEhdfypuECz+T4jJh0+UydoWLr+Sr5HQ/F+RXO/kaAb9WCLhOWr+QVddL8ctsauAbZP1mKba4+Eb+lSC/SWZvluIWjW8V/LdpfLvGv3bxHXxnNt/FzdL6jaC7W6B+K8XvcvgePlvje+UUv3fRKr5PivsFfqu0HhCMD7oozr+U4qEc2skt0opr3Cq0bJORNmk9LEDbNX5EpjcJ8B+keFSGd7h4Jz8mqx7P4V38hIz9UePdOXQG79H4SVn4J1nzlLSeFr49I8WzMvacxs8LwJ81fiGbX+SXnPwXYc3LLv4rv+Kis/hvGr8q6vOawLwurTcE4E0XXc9vya5/l4m3RRLvyP7vavye1MbSf8jS910U4Q9Ehh8KBR+5+GP+pxSbBPwTJ/9LVn0qxWdO/lzqy4WGfzv5C+n8R4ovpfhK46+l/kb4+620vpPieyn2itr8V4qQoP1BaPhRJvZJ0a4pQq3YpZSySWF3qSzlkELTlFNT2Uy9l/lX1YZ9a/2xZeHIWn+ESa8KhfyRGUFvNOqPasrFNCC5ptYfWeePzPb6YuHIRibnzFkz5s+ctaiWiauYcnxhgPpigXAoCqh5p3rXecubYoFg+YxwMGhOTGbKrg3Uh7yxpoif6fCMiyrnhSP15TKzcr1/VdTYujxJxOSpQKJ56+oi/ij2GWqiCGFJFQpzzTRzFgsdUYNmpjHWukC43LfGC0KD0XLzPCbIDHMQIM6oXwgJRzqQdwYyZwV5XcS7OgYi+qScY14gGsPcxLShjIcy4ctnSmWcq1di79iaiN9bx5Rvogl6Q/Xli40xoTAQ9QXDUT/mS1K2Af99TZGIPxQr98bCDQFf+TSjmh4OB/1e4b2zzu8L1/kjILm6J/SZzCtPU4DCNKUxKHcETmvyN0Gmk3qCOImhqqExaEp0VdPq1QZlhZmPND0IgECofqFsA4DJPVhW2SG/6Rtj/unGFsZ2ukFtILQuvNaPPbONbjRwur9nLK0Kxfz1ftEB2/roaqbpP4V7ncxJWFgZCAViU4GzaOxSJvsMiAomOi8Q8tc0NazyRxZ7VwUx4pq1wedvNOxMUzlMw4u6swFB5el2RZUsKe92Sbp+C8Sig4HoifoL0vHdU5qJjtqDAukpIbMPjpDM3k4Q5dbGvL611d5GQ3oIoUhpNKVrKpdp0/876T/NoQqdWdGYNxKDIRquZQkcuj0aCzeiKoKCaKqXpnojMDINKhrblW8/soupHnh0V33y4EzDEni6cusaVi8IC7mwFZDqRN9gATxmJxosb3zYfoM988e2SFMICZCR+9yLHEVTfRBWkZ8hMUHUR66BtAMJBXIJWKo3COfjTfgZnGNEUfcHF773isDle6MdQLoPbj6BhGlgkhedvRgkZnncUd3vYrhY2ckV865NonU1NkXXJDqDijJuIUB5iHt1QX/V/KTTYVqasjwtLmL+OP/Gyd0f24QGcArWyaJjecgizP1me2PeIBKEAzAwJTqmYkL6AYWYjSRmTa0fDjwQ27ggHAz4kLT0S7DTAKqNRRArwMv8cGhZAn81dMxbD8ZO7PnuFiLZumc0Z2B17xQa5jf6wejqA6HKMCv8i66BpMvnJFp1YKaxQ5+UHWaImYtldL9F1f6HXCGiyge2iL8hvM4/I5n29UDhV8AhIndLhUklalYkInlXLoYgNP9MfwPOwOROp7sKgTIAI8HcpIM/gLAiPw0lxg1S0tFnm0PGdN8oUp4E4mQaPCsjAQcX/IWivvWZsI+BvnZ3vo70QSg12co08oAWKpLIrk94VqYJB5Jch0O2Rpj6A34ePF6wk3tmquw5rkzOXWx3EVQr5k/D6wiHTLuY/z/ZxYxgAAld0joM5muW5A02Jh0ARi2NdHl9PowWjh8/nmnGQUi8a3NPoJwgKL0HhfKn+URnpS9oZZiu2nBTxOefHZB8sl8a/nGCQOfh7NF5MA9hGty1uHR6h77V6XHaJa1PEC86wuwcw/3GZOJdKT5lGtvj2woAVF+dXqK/6PQG7eoRqJWV6/QmvcV0RNcMnelf7W0KxjIbo05/p7eZCjrYWIU8pt4bnBapb2rApimRcKF1D/VAmTwp9180Y17k7RFPQ1M05gmFY55Vfk+oKRg0Vm4MN3lCfn+dxxvzSPCPeSZ4rKuZnLufpvrragArnZ6j53V6kv6k0xP0R4gqNYkJwbNLKqPTK/Q8/EfH3LRIxLvRnHpZpooy8s7E0OnCpNOr9BrTUT/5LijkD0R6q6tByq3TVyL5F+hFXFL2Yyfy4pg/hZcD0/309KZAEBxB6qmrwWqIpobq6hAu0NUwNRxK6fF5Q55wKLhRWGskr2AoTucfpysPF8Cbp1+dhbgRuipQI5F966pQjUJOq6vRaoyuitRY3Pe7MyxdFUPVVYkq1VUZzqXGyeGeoqc1VS5z6HwjtvAj7dOpHXmcGq8maOpQXU2UziR1mK4OV2NgIsnAk3hL0NUR6kg511G6qlD9dDVZVepqipqqq6NhWeoY2Xiamq6pGTI3U6dn6FldzRK8s9WxcJlJC50eCNUlmarT1/RuQjM6ewQYVI+FrKk5uqpSczV1nK7mqWpd1aj5ulogfFsoNCxStciMkbd3H3R0tVj4tkTglqLgo7hCV8tk7Hi1XPi1QlcnqBPlUCfh1nqgrFZXJ6uVujpFeXW1Svl0zue+idN2zi51VSeb+tVYnd08QFOrdVWv1ugqQK9p6lRdrVVBnQfyIGTTmXaNeBsbYSpw4NY7ka4aRJSDOzi7qCkUCzT4U7YMyZZh1air0xREHJXuYgU9alLrENj359UML7QXxlEHXnXg4aF8SIK1pv3AzUUiTY3Q9+QqTa3X1QaFhKF8Sci/oRE8hzVETJo8/sQyTyDkSTwxeYLhcGOFR9TudE2doaszRfPOSlMYWE54vdxcobwi6rOlOAcF9+cBujpXnaer89UFoto42VoepKsLxZT6Zgh7urpIAMchsKiLxZAvUZeK5DYh89fVz4Q/l6nLYYYd6aHHfOiCifu8TVG/J7xa55mAh6mBzimVvkg4Gi2rCzfA25Y1Gjn+1Eq5h60vM8Nr2epIuMFjLphSUFzgiYWxLhKLTjEcyRWQYYGnfGpleSZMOs/gQilG6VzGpUylB5NY6HwMT9PVlbBXLuFSnacz1K8f9xU1cOvqKnpNVz+H9vNEnqDzJB6bcJOdLSj1fVLnyVypqat1nqKu0flodY2mrtXVdeoXurqeCZlfd0Yzrc4LrUE6k99Jb0Pmu9Ix/2say3RI0g8tCa0NhdeH5oSjqfGyV+dLeKeA1vFc0Ml1z191qpHS5nesrMIZvMYDbW7HYK1ksSO7ckByQouFnbCbkUYeOVZIitS/KPNtoX8mMuXd0N/QGNtoHmXcwaRwgtSG5CFtS/OwRnIuTxrGMzxsqdOd1RhEmtw7bch8FanxNkCUDvFXcnMqy3Sg/YasSCsvxLFwgiUDU0ETWmI+afnCDY3eiH9aqM7gelbRihUGyYGkYAZ0enBJCExebtZ4ozX+DebLDWDsIaPT+VpusQGYfWZSnmvlLIutZ/HOy5MP49mBhGsE4lPDAWjSqEwasd+zv3wosC5C7tS3p9SlkxNqkD4Bn5a4CJlvUn2aQg3husDqgHDMVI6Cov2eLvd/pbLVG9xEWVVn8GcufGHR3O7kpUUTIreHjavR2NTnogN86chDMrg6UN8U8SeSQKSKMIQu744pViTv1YtmLJ2+ZDakEZULm88fWGc5+lrjId2+KiAqOKQo/eqY+jQ9uKu9RIuGdXGY5BcY5zpvMFA3vxHK74z468FG8W5Hd337BVRV1zituzHToA7ZBMP19eBM+TzUgjzbkLXZHte1dWWAnZzIcTvP+dcZ+lc7a+msRcjo3JngZY0oCAaM62dXS/Ynp7OZmKHcNOJANCWRML6UBQ1Hq5sNIwsBX/M6WXKtYQcO8+UH6heILhUJACoQneYTP2/GEofPyGXEExmj8iSRke9pKtm3KNNDQ2/zSTTpRJlO7f4FwAp0+3232A93948rxtMpbnnd61MG/31gDbOt9SNeeg68MGc9ks+km1qVkZROTDzgy0+GBSmZrTgVX2K74Qdc6wpEF8H5Wl+mvLGY17dGLsnwJBk424nSqvlz/MFGsSO76dWXZ36GPrCIDkClxBktEFpoPpcXZLwMd7oGQzyNTbEuYvNS49A1uL4vMqhGRx4rTQ5krfLGfGuYZvbgTb4HVOcYAc0fjRkubmRRT3wXbHKWZCVCflXGqOoUdleH5Qu89yezvEfXJOMQqenWRnjoBrA3bLA3+SFgAXxVDB7L722YnJa0dDapjEGwbwY04EOj9IKIib0bzXGvb+3iiNcnocn81Ns7EIJnEXVFKnOs+BVn4huOfBSp6urLi77eeOxIZCMZmdHDb+egRT7LSPIUisGXivLJt7DkG2RvIwVKfTAfUNTFm/aYbsJlWugORM2X1KyZs6YvORYXhxWSalR1x2XHetDZ1AhKITzLTJCf+b2RRC7a4VcR1/d35B0vvHn7XZvNQyc7/Tvld9awSBpjgaCcZUEkLNe7sHwxGxjB4HrvxrqoD6E23LgKgpZ3EE39MpmFHJqahaRmdV0nJ7rarLa41A3qRvsIWkGP4Hb1B+pF2fLaSUT58iSHsd1oK9qD/pP0J6P9FD1t1M/Qs0b9HD2fXPdn/F6gF9GeLo+bxtjLKfN/xe+VlP7f8HuVXkv2X8fvDWN/Jc+cRv13ehv1oVjzDr2L/nvojSM7+qCyeDvZlvdZ0Er2ByiLW8mxFaNM/0DpwlqiYyiPptH7aAnEBwaWD1EKltEYkzWu4pIuoGeCH7MMmI8smELA2FA7i0uGZoKYQxpVGRAfW7SOtiDMXUozwMzDLtUWB/5pwH5iwZaQA9BEvbFb2XbSlreSs5Wy0xEsgOAWWgj+ZSD41ETA1QDXMP674lYQsJ1ylttaSW+h3GJbC/XCQG8Z6NNCeWjnA33fFupXsptyh9pvI6fbvodyt1P/5fkDWmngjuKyPZS9jQY1k72shdzFJS00uNhtb6EhAB4K4ENaaBiaw5cPbSVPC41AuwDDI1uo0HZ4Vv+sobdT4XYatRzEjK5wFD9EI9yONhqjaJnbEaeiC7O4uf2NrcYx5HA11BdlLY5wBPWhydSfKmkETaFSWkwVtATSWYbZ4/FvOZ0MHQ7QCdREJ9K5dBJtwsi1tJJuoVPoDvR/S6voM2CrJEc7gLM0+lyjf7NGX2j0H6LsuRhox3zahDK6X/xAh/JeSNJk8Zdg8VfQRVMjvJYuTsJ5xu6WAxYv304lOHdpcZzK4jQuTuX541HEaUIrHbpjO00UDkyK02EdZ8035OyHsFZTEa2hiTiN0GsjLgL6r5PbuQ3Z49ehBA5jIIjyG/rWEvzVgHRi9ClQlWuzx+nwLWTfis6Q6tLlNY9Lo42OYKqwu+1tdCTTZhoqraOYdlJFRZY7K8/2cRtNVtTc/nbZrmZyVTjKdrkdO4oT8DjrqG1UKa07ySYVendCkdCK0xSzmipC3g1OoGqjozvtNzC53yjZL07HNLe/j4XTdkNVUcVpurmxho21HVvBoQE0G9ZF+FUb9VLaAX9F+O02apOXJ9NAlBHSKUq50Ih8WgfI9dCiDfAFG6E3p8NkzqBFdCYwnAXtOJvq6Tw6jc7HigvoHLoY/y6hZrqU7oEm3UeXUZwuh3+8Ej7wKkMuE0jP3Ud9NfrO+P/7vVQwU6O9e8nxAw3A0MAfKM8YPiTXGjeckAMkRoBcRJVwZgWoRYCOYlucZqTb9jWUBUXuDPsE/deCPYTYgM0Sgd6fphHXW/r6A3o/0j5LgVJBBqeDbEHZzmQtXYBaaPBAkWfGaVblkC3U35RQL1NCs+N0bOWQe9LU+Gao3i0w3ltpGN1usAvYf6Bh2Bj/KYt2j0WIE6jc22hOOi13meQzTIDtCf13hLFDDuzisOJ5JcurH++p0RVDOVtorFhDnKo2k6N019ZSaJezpnRX2Q7BYoHnzwWQqbzHxWkewONUDeiaFpomZ4aM5i+zDl9d+gAtiNNCUe/B29SvsKy2hRbLLH6LzVVL4rR0WTONry5mOH8Gecc3U7+a/BUgchud8ACdyKD3pGbqlbLCJODkLWoBV3ONIIvTymVmfYppQ14YE8zGNCb2ScswplXV0vQxlcapbgs5mtvfRMu/mc4rRr16C7lQ1Te37zHJW1PhcDt2t7e5HThZQLboVywCEY98ahuttVOF5hZfvdju1uIUrHC6tZ3U4Ha2UMhoCYTb4Xa2UdhGLdRYLMtOa6beFdluJ3YSRNHm9uOxa2wzXYyqCVA1ZbDysoeocU+CniPgE9cJMWUyvI3Wb6YKtDZIiNioqLislU6XmcfojM00Wlo76Yw2OtNwJSBiWJkZSpopu9jtaCXVTO4KzWzCfaQ0sd/Zm/ft6aBk33ZBt3vfQ9bW52zed7dwb/O+20vhOs9d1rxvs+zQRucxTGSttG1tdL4iE779ffMk4PXrFmEIb3Icza2VuR3b6ILNhsUkaDTOpXWcCzwzCO5V4TKbbteO5varmqmmwt5MVRX20t2kCZuKS8vc9la6qJkmVdi3ViDruSSht5dCb92gdpOhsj+T5mUA0w3uUlZFVvOP92xFHHXABx5rZGgzjfpYmmvUQbqX7kdE3Urb6VFEVOm/SMv5Ar6Zb6MIv6JGqEKrLqez1F3qGfUy7PNl9YrU9Il6T31AFxr1J3BUqJH2XGzUNjrLVmQrtZXDixqOgh+mEGAeQO9BUASrhOqMo1Y6jLbR0dQG6rYjL3oEVDwKL74DnnoncD8GT/w43OEuSOEJg7774SS2IjdthWfejoz0UWSnO5CbPo+5F1G+hJz0VeSkb6L1ITLSj5GPfoIc9Evknj/Qq5xFr3Fvep0H0xs8gt5EsH2LS+htPpTe4Qp6l6fSe4z8kefSBzyfPuSl9BGvpY95I/2TL6B/8Q30Kd9MX4BDn/Gv6XP+DXKHe+k/fD99jfTwG95B3/JT9B0/R9/zC/RffoV+5H/QPv4cbvYreNdc+MMhbFcjuJcqZE2NZqcq5WxVzjlqAuvqCM5VFdxHTeM8VcX5aiX3Vau5nwqzW53Bg9UmHoJ7wFB1Kx+i7uLhait71CNcoPbwSPUMj1Yv8hj1Muo3Ub/NReo9nqw+4GL1EepPuFR9ymXqCx6nvubx6keeDF97qE3xRJuND7Nl8eG24XyErZCPtBXxUbYJXGmbxFMMh/4RFf5I44zs6Lu+ZoSzf0s+jbPaIUubMfE5esQaO/ZSn+moXO00hhyJKU1jp8bZCJJEo/q3I1fL3n9KY5fGORgRPPr3lLMXtoEQW6VxbhZw6nM17rWXXJPG/EiFGvfG8PEg5ntyfU8K831mYs0PwMx6OwKqPXUHQZmHNb3akWdndd67FyZp73eEYGWXD69WyFqJrEoC4jjYcl6crsgy85ormdbYT7nNTLAwfpW40UL48Z8bJt6R5Q1AMCc+hgZCpwbxDPLwTCrjWYlMb1DyonIxtu2X3NZtINg/5+M5KQAs3yytwD3cCq0a4tM2ujotsvJxiKoDsZuJPWBdg44seYiu2UMlJXIo/HolD9fYRteKrxvVQtcUL8eM/RTcHmR5SZyuSz/efNJ4AY3ihVTOtcgxFyeOV55CrZIv1RYBoyxqc4VrbfQLiWLXp9O8rBPwYB5iAc8jZVA/3ATGndiUwQ13mOIoLEmTgZGi8AnUl0+kfnwyspKVCQL7ddpjKB9isfMJTDpQr4D7jdNmeNW+pXm2z9De0kY32pAoTsedaSqY8avlFfbdNEmc702bqVTqmw3n+wDdggw7xV3fCnddlvTWW7HTeDi/I+E4TTKLoa7EPnJwHbnYT4N5NY3nNXQYBxHxT6UKbqBjOAQHfZpBvofsg9uR3GUltBhWo2s8zDAcXF6G4UTD2WOd6HycSDK1UcUliA+3QVVvb6bBNcWSitzWTH1qkC5JEm/0t4IkB8jJBXFSDxT2pBAZA5HrQOTZlMsbqBd8Yz+0B/IZ0PEzwd+zqJDPMYjMIVs1yIH15unQ8BFcYNEzycqBhybY82vJwuJ0R5zuzL/LTOPSNeJ8yuORXGhhGIkTyTVbM07UnJZG8yWg8VIDYFRGgN+kA1wOgCsAMJrHWACTLYD8Ygj67s2kA3An/TZOv+tQrl6yApcvJ18D2OsSipWHThGPtRC9DTORu9l0M5+7Z5kgvNdAOLSsP1Tm9zJwXzONrMgy5dBMg5BQmIM5FZo5iMuY3IncEO0ISMSJVqn4JtwdD0e/FK3SJGFTqTcIuxGE3UR9ELHciFbDuJlG8J00ku+isYhcpXw7jcP4RIwfjvEjMT4V49P4buMgReRwHwvR4a68t52ySTNULQcKVsy4uO41HKoGxwvRlnCpddow+lly7+h0+YRV3q+obNc9FXbc7uw7sCgbF/wBhhcZbNSp5nofZSGkZsMBDuAHDGIGEbdjmd2kAXd1BCLDaWPzsgNvvvUgNm/D5g9j8+3Y/JEDbJ4nfwCSUcNuS9ewx6BhjwOgHH7eBNggrENdWIK8srr0IQo5jeyTcmvQeaCNHjS8m6Ez4jGyoG95SItMYofJSw/vBrFPwgifAeanKJ+fpiH8LET8nEE4XG47QGwW4WYQ7JON4DGeJ6Q8cdnJfOKC+T+UTveL8O8vAeLQpEKPBiXCZVdCgVvSYV4B+/4GmInJXdyGp80Q017HsklJ1LIsK9Oyt3C+w/hwa1mBFQUc8ijVL333d8CTd7H+CD4ywyW4X7pjeR8qdBSyP3PpYOsSrOz3pK37GC51Mlda68pRi7T7JoWHcLCT4rhG3Z9Gz6eg5zMccwrSywTPTfrhAlqpNU7bdpItnawvAXF0lxBtGSC+s7P8lQ4YzfLnOUY9Ax5T6plQU7M/iqiPk2fxbCuiDuvgJW4i6c9MZR0xElDHIgVJpBwdyt66/+tUGTxPVfIRq8AYAzu20cNx2v4gZaWvHw/ezhWuI1nZYViiQp6wAvm9ZAcr6DFH9v8BUEsHCEJvcvZ8GwAAUj0AAFBLAwQKAAAIAAAAAIVdAAAAAAAAAAAAAAAACwAAAHJhaWx3YXlkc2MvUEsDBBQACAgIAAAAhV0AAAAAAAAAAAAAAAAdAAAAcmFpbHdheWRzYy9Mb29wYmFja0JpbmQuY2xhc3N1Uttu00AQPVM72da4NCHphZRwp+RSakC8pUI0qJUiuRQpUaXAk+2sKrfBjmy3kAfEd/Qz+pIiQAheeOCXkBCzpopSqfVqd9Yz55wZzc7vv1++A3gGy8AUNAHdRAZZQm7fOXKsvhPsWTvuvvQSQnbdD/zkOUGrVHcFpgmlFBTIxGrx0Q69A5ls9HqRjGMDAoaJKzAJxt7YTViqVO1ztLNIw8BVzAnkTORxjVC8CETI+/FGMLRDz+mPfVzPG8UumpjHAsHkfM3hOFyqvG1emlNgycR1lAiCWa/DKEn1WipyQ/WirAQuZrequwZu4bbAHRN3cY8wP8a1ZXQko/8tIeiuH/QIyxNC57rVUA19QFiMHL//3hn2Ys+yw3DgOt5BM6XqL8OeJMzZfiBfHb5zZdRx3D57nk5qTiRtXJ6KMNtOWHnbGZyJGJsfPDlI/DCIBVYJhZTrh1ZrZxxhVDs8jDy55StKfrK+NYXHE9znIVLfFC8eIxBW+K/MlthmaqegE74QHvKZTZ05zHDvKkxQ0I/s1dhu1X9CHGO9/gNie3WEmV94rMwIs8dY+QrRFd+mu1ruU6era51uhndW73xGgUGLp1i2a/URbp6kpahcJdYFCvyoRagpKWMBL/jdNzlSVaWB/rCjxledy6rzfpSS1/4BUEsHCJc3ne/wAQAAIgMAAFBLAQIUABQACAgIAAAAhV0AAAAAAgAAAAAAAAAJAAQAAAAAAAAAAAAAAAAAAABNRVRBLUlORi/+ygAAUEsBAhQAFAAICAgAAACFXaO8k1A6AAAAOQAAABQAAAAAAAAAAAAAAAAAPQAAAE1FVEEtSU5GL01BTklGRVNULk1GUEsBAgoACgAACAAAAACFXQAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAuQAAAG9yZy9QSwECCgAKAAAIAAAAAIVdAAAAAAAAAAAAAAAAEwAAAAAAAAAAAAAAAADbAAAAb3JnL2phdmFfd2Vic29ja2V0L1BLAQIKAAoAAAgAAAAAhV0AAAAAAAAAAAAAAAAaAAAAAAAAAAAAAAAAAAwBAABvcmcvamF2YV93ZWJzb2NrZXQvc2VydmVyL1BLAQIUABQACAgIAAAAhV1Cb3L2fBsAAFI9AAAvAAAAAAAAAAAAAAAAAEQBAABvcmcvamF2YV93ZWJzb2NrZXQvc2VydmVyL1dlYlNvY2tldFNlcnZlci5jbGFzc1BLAQIKAAoAAAgAAAAAhV0AAAAAAAAAAAAAAAALAAAAAAAAAAAAAAAAAB0dAAByYWlsd2F5ZHNjL1BLAQIUABQACAgIAAAAhV2XN53v8AEAACIDAAAdAAAAAAAAAAAAAAAAAEYdAAByYWlsd2F5ZHNjL0xvb3BiYWNrQmluZC5jbGFzc1BLBQYAAAAACAAIABkCAACBHwAAAAA="
+write_loopback_jar() {
+    mkdir -p "$SHARE_DIR"
+    printf '%s' "$LOOPBACK_JAR_B64" | base64 -d > "$LOOPBACK_JAR.tmp" && [ "$(sha "$LOOPBACK_JAR.tmp")" = "$LOOPBACK_JAR_SHA" ] &&
+        mv -f "$LOOPBACK_JAR.tmp" "$LOOPBACK_JAR" || { rm -f "$LOOPBACK_JAR.tmp"; warn "could not write the local-only network jar"; }
+}
+
 write_launcher() {
     mkdir -p "$SHARE_DIR"
     {
@@ -621,7 +634,7 @@ write_launcher() {
         echo "# Generated by railway-dsc-suite $SUITE_VERSION - do not edit; re-run \"railway-dsc install\"."
         echo '# usage: launch.sh eoffice|cris|ireps'
         local v
-        for v in U_HOME LAF_JAR SCALE_JAR CHAIN_JAR CA_DIR E7_DIR E7_JAR E7_LOGS EOFFICE_DIR EOFFICE_JAR EOFFICE_JKS EOFFICE_LOGS CRIS_DIR IREPS_DIR CONF_FILE \
+        for v in U_HOME LAF_JAR SCALE_JAR CHAIN_JAR LOOPBACK_JAR LOOPBACK_WSS_SHA CA_DIR E7_DIR E7_JAR E7_LOGS EOFFICE_DIR EOFFICE_JAR EOFFICE_JKS EOFFICE_LOGS CRIS_DIR IREPS_DIR CONF_FILE \
                  JRE8_DIR JRE17_DIR LEGACY_706_DIR HOSTS_NAME P11_CANDIDATES OPENSC_LIBS MTOKEN_LIB PROBE \
                  TOKEN_VIDS FEITIAN2_LIB HYPERSECU_LIB INNAIT_LIB PROXKEY_LIB; do
             printf '%s=%q\n' "$v" "${!v}"
@@ -768,6 +781,13 @@ OPTS=("$NOATK" "-Djava.util.Arrays.useLegacyMergeSort=true" "${UI[@]}"
 P11=$(find_p11_lib) && OPTS+=("-Dwebsigner.pkcs11.library=$P11")
 CP="$APP_DIR/lib/windows-laf-stub.jar:$APP_DIR/lib/windowslookandfell-stub.jar:$APP_DIR/$APP_JAR:$APP_DIR/lib/*"
 [ "$DSC_LOOK" = native ] && [ -f "$LAF_JAR" ] && CP="$LAF_JAR:$CP"      # first on the path wins
+# Port on 127.0.0.1 only - but only over the exact library build the patched class was made from.
+if [ -f "$LOOPBACK_JAR" ] && [ "$(python3 -I -c 'import hashlib,sys,zipfile
+print(hashlib.sha256(zipfile.ZipFile(sys.argv[1]).read("org/java_websocket/server/WebSocketServer.class")).hexdigest())' "$APP_DIR/$APP_JAR" 2>/dev/null)" = "$LOOPBACK_WSS_SHA" ]; then
+    CP="$LOOPBACK_JAR:$CP"
+else
+    echo "railway-dsc: $SVC port stays open to the network (local-only jar missing or signer library changed)" >&2
+fi
 started_marker
 exec "$JAVA_BIN" "${OPTS[@]}" -cp "$CP" server.ServerUI
 LAUNCH_EOF
@@ -833,7 +853,7 @@ keep_list() {
     local f
     for f in "$EOFFICE_JAR" "$EOFFICE_JKS" "$EOFFICE_CA" "$E7_JAR"; do echo "$f"; done
     find "$CRIS_DIR" "$IREPS_DIR" -maxdepth 2 -type f \( -name '*.jar' -o -name 'certificate.crt' \) 2>/dev/null
-    echo "$LAUNCH"; echo "$PROBE"; echo "$LAF_JAR"; echo "$SCALE_JAR"; echo "$CHAIN_JAR"
+    echo "$LAUNCH"; echo "$PROBE"; echo "$LAF_JAR"; echo "$SCALE_JAR"; echo "$CHAIN_JAR"; echo "$LOOPBACK_JAR"
 }
 refresh_keep() {
     rm -rf "$KEEP_DIR"; mkdir -p "$KEEP_DIR"; chmod 700 "$KEEP_DIR"; : > "$MANIFEST.tmp"
@@ -959,7 +979,10 @@ cmd_pack() {
     if [ -x "$PROBE" ]; then for s in $SVCS; do probe "$s" || warn "$(svc_label "$s") is not answering right now - packing it anyway"; done; fi
     st="$(work_tmp)/pack"; mkdir -p "$st/eoffice" "$st/drivers"
     svc_files_ok eoffice && cp -p "$EOFFICE_JAR" "$EOFFICE_JKS" "$st/eoffice/"
-    svc_files_ok eoffice7 && { mkdir -p "$st/eoffice7"; cp -p "$E7_JAR" "$st/eoffice7/"; }
+    # 7.0.6 goes in whenever a verified copy is on this machine, installed as a service or not,
+    # so every bundle can install --eoffice=4, 7 or both.
+    if j8=$(e7_jar_source); then mkdir -p "$st/eoffice7"; cp -p "$j8" "$st/eoffice7/$E7_JAR_NAME" && ok "eOffice signer 7.0.6 added"
+    else warn "eOffice signer 7.0.6 not found (put NIC's 7.0.6 installer zip in ~/Downloads) - packing without it"; fi
     for s in cris ireps; do
         local src="$CRIS_DIR"; [ $s = ireps ] && src="$IREPS_DIR"
         [ -d "$src" ] || continue
@@ -1840,7 +1863,7 @@ EOF
             info "Previous $u.service saved in $prev"
         fi
     done
-    write_probe; write_laf_jar; write_scale_jar; write_chain_jar; write_launcher; install_self
+    write_probe; write_laf_jar; write_scale_jar; write_chain_jar; write_loopback_jar; write_launcher; install_self
     if [ "${RDSC_TEST_NOSTART:-}" = 1 ]; then
         write_units; info "(test mode: services not enabled or started)"
     elif have_systemd_user; then
@@ -2088,6 +2111,14 @@ cmd_status() {
 
 # =================================================================== doctor ===
 D_FAILS=0; D_WARNS=0
+# True if something listens on TCP port $1 on an address other computers can reach.
+# /proc/net/tcp* addresses are hex, little-endian: 127.x.x.x (also v4-mapped) ends in 7F, ::1 is 0..01000000.
+port_open_to_lan() {
+    awk -v p="$(printf ':%04X' "$1")" '$4 == "0A" && substr($2, length($2) - 4) == p {
+        a = substr($2, 1, length($2) - 5)
+        if (a !~ /7F$/ && a != "00000000000000000000000001000000") f = 1
+    } END { exit !f }' /proc/net/tcp /proc/net/tcp6 2>/dev/null
+}
 d_ok()   { printf '  %s %s\n' "${G}ok  ${N}" "$*"; }
 d_warn() { printf '  %s %s\n' "${Y}warn${N}" "$*"; D_WARNS=$((D_WARNS+1)); }
 d_fail() { printf '  %s %s\n' "${R}FAIL${N}" "$*"; D_FAILS=$((D_FAILS+1)); }
@@ -2304,6 +2335,10 @@ cmd_doctor() {
             d_fail "$(svc_label "$s") answers on port $(svc_port "$s") but cannot open its PIN window: $why"
             d_fix "railway-dsc restart   (the watchdog also does this within 3 minutes)"
         else d_ok "$(svc_label "$s") answers on port $(svc_port "$s") and can open its PIN window"; fi
+        if port_open_to_lan "$(svc_port "$s")"; then
+            d_warn "$(svc_label "$s") port $(svc_port "$s") is open to other computers on the network (they could make it ask for your PIN)"
+            d_fix "railway-dsc install   (then: railway-dsc restart)"
+        fi
     done
     if have_systemd_user; then systemctl --user is-active --quiet railway-dsc-heal.timer && d_ok "watchdog timer active" || { d_warn "watchdog timer not active"; d_fix "railway-dsc install"; }; fi
     if [ -f "$EOFFICE_LOGS/error.log" ] && grep -q 'AWTError\|Assistive Technology' "$EOFFICE_LOGS/error.log" 2>/dev/null; then

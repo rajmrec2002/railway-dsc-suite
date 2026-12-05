@@ -185,7 +185,8 @@ works offline on the same Ubuntu release; on another Python it downloads pyHanko
 
 On a machine where the signers work, run `railway-dsc pack`. It writes
 `railway-dsc-suite-<date>.run` (about 310 MB), which contains the script, the three
-signers, a Java 8 and a Java 17 runtime, and the mToken driver. Copy that file to
+signers (eOffice 4.1.8 and, when a verified copy is on the machine, eOffice 7.0.6, so the
+bundle can install `--eoffice=4`, `7` or `both`), a Java 8 and a Java 17 runtime, and the token drivers. Copy that file to
 another PC and run `bash railway-dsc-suite-<date>.run install`. No internet access is
 needed. The file contains vendor TLS keys, so it is created readable by the owner only.
 Don't publish it.
@@ -261,6 +262,12 @@ the one registered in eOffice, and it has to be registered again there.
 ## Self-healing
 
 - Every service restarts within 5 seconds if it exits or is killed.
+- CrisSigner and IREPSSigner listen on 127.0.0.1 only (4.9.1). The vendors' programs open
+  their port on every network interface, so another computer on the LAN could connect and
+  make the signer ask for your PIN. A patched copy of their WebSocket server class
+  (`extras/loopback-bind/`, one call changed) is put first on their classpath, only when the
+  signer ships the exact library build it was made from. `doctor` warns if any signer port
+  is reachable from the network.
 - A watchdog runs every 3 minutes. It asks each port for a real answer (HTTPS
   `isLive` with the right Host header, or a WebSocket handshake) and restarts a
   service after two failed checks.
@@ -306,7 +313,7 @@ parts** (about 1.4 MB) and a recipe:
 | Part | What changed |
 |---|---|
 | main program (`*_app.jar`, from the installer's `.exe`) | 6 classes of the bundled Java-WebSocket server (TLS handshake errors no longer kill the server); a stand-in for the Windows look-and-feel |
-| `docsigner4.4_Cris.jar`, `pdfwebsigner4.5_CRIS.jar` | PKCS#11/token handling for Linux tokens (e.g. Longmai mToken), PIN prompts that stop before a token lockout, token-details actions, response logging clipped to 120 characters |
+| `docsigner4.4_Cris.jar`, `pdfwebsigner4.5_CRIS.jar` | PKCS#11/token handling for Linux tokens (e.g. Longmai mToken), PIN prompts that stop before a token lockout, token-details actions, response logging clipped to 120 characters. IREPS keeps its own PDF signing classes (`emaspdf.WebsignerAppletpdf`/`WebsignerPrivilegedAction`, 12-argument `open` with page selection); kits before 4.9.1 carried CRIS's copies, so IREPS PDF signing failed with "File Size Limit Exceeded" |
 | `sunmscapi.jar` (CRIS-only installs) | replaced by a 1-class stub (`kit/stubs/src`). The vendor copy is an Oracle JRE part, used only on Windows code paths |
 
 `kit/kittool.py apply` rebuilds the Linux folder from **your** installer and checks

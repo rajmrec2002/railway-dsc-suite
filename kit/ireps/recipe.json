@@ -138,7 +138,7 @@
    "source": "msi:docsigner4.4_Cris.jar"
   },
   "lib/pdfwebsigner4.5_CRIS.jar": {
-   "digest": "5b97417b38d2006bfa013a8629d0cd65c66b68868ac7478d4a1fb7f3debb0cbd",
+   "digest": "7e75bf497aca03fbad71d5529869dfb929e3084d64dd0d4a93aec02ad44b0a87",
    "overlay": "pdfwebsigner4.5_CRIS.jar.overlay.zip",
    "removed": [],
    "source": "msi:pdfwebsigner4.5_CRIS.jar"
