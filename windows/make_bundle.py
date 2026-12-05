@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Builds railway-dsc-windows-<version>.zip: the Windows script, a double-click starter and the
-vendors' Windows installers (pinned builds only, also taken from inside NIC's zips) plus a
-Temurin Java 8 runtime, so a PC can be set up without internet.
+"""Builds railway-dsc-windows-<version>.zip: the Windows script, double-click starters and the
+vendors' Windows installers plus Temurin Java 8 - exactly the builds railway-dsc.ps1 pins
+(also taken from inside NIC's zips) - so a PC can be set up without internet.
 
 The zip contains vendor programs: keep it private, like the Linux .run bundle.
 
@@ -59,40 +59,40 @@ def find(dirs, wanted):
     return found
 
 
-UA = {"User-Agent": "railway-dsc-bundle"}     # Adoptium refuses Python's default user agent
+UA = {"User-Agent": "railway-dsc-bundle"}
 
 
-def get(url):
-    return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120)
+def java_url():
+    return re.search(r"Url = '([^']+)'", open(SCRIPT, encoding="utf-8").read()).group(1)
 
 
-def fetch_java(dest_dir):
-    api = ("https://api.adoptium.net/v3/assets/latest/8/hotspot"
-           "?architecture=x64&image_type=jre&os=windows&vendor=eclipse")
-    with get(api) as r:
-        inst = json.load(r)[0]["binary"]["installer"]
-    path = os.path.join(dest_dir, inst["name"])
-    if not (os.path.exists(path) and sha_stream(open(path, "rb")) == inst["checksum"]):
-        print(f"downloading {inst['name']} ...")
-        with get(inst["link"]) as r, open(path + ".part", "wb") as w:
-            for b in iter(lambda: r.read(1 << 20), b""):
-                w.write(b)
-        if sha_stream(open(path + ".part", "rb")) != inst["checksum"]:
-            os.remove(path + ".part")
-            sys.exit("Java download does not match Adoptium's published checksum")
-        os.replace(path + ".part", path)
-    return path, inst["name"]
+def fetch_java(dest_dir, sha):
+    """Downloads the pinned Temurin 8 MSI (railway-dsc.ps1 names URL and SHA-256)."""
+    url = java_url()
+    path = os.path.join(dest_dir, url.rsplit("/", 1)[-1])
+    print(f"downloading {url} ...")
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r, open(path + ".part", "wb") as w:
+        for b in iter(lambda: r.read(1 << 20), b""):
+            w.write(b)
+    if sha_stream(open(path + ".part", "rb")) != sha:
+        os.remove(path + ".part")
+        sys.exit("Java download is not the pinned file")
+    os.replace(path + ".part", path)
+    return path
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dirs", nargs="*", default=[os.path.expanduser("~/Downloads")])
     ap.add_argument("--no-7", action="store_true", help="leave out NIC 7.0.6 (243 MB)")
-    ap.add_argument("--no-java", action="store_true", help="leave out Java 8 (the PC downloads it)")
+    ap.add_argument("--no-java", action="store_true", help="leave out Java 8 (the PC downloads the pinned build)")
     ap.add_argument("--out")
     a = ap.parse_args()
-    wanted = [w for w in pinned() if not (a.no_7 and w[0] == "eoffice7")]
+    wanted = [w for w in pinned() if not (a.no_7 and w[0] == "eoffice7") and not (a.no_java and w[0] == "temurin8")]
     found = find(a.dirs, wanted)
+    if "temurin8" not in found and not a.no_java:
+        sha = next(w[2] for w in wanted if w[0] == "temurin8")
+        found["temurin8"] = ("file", fetch_java(a.dirs[0], sha), "")
     for i, pat, _ in wanted:
         print(f"{'found  ' if i in found else 'MISSING'} {i:9} {pat}" + (f"  <- {found[i][1]}" + (f" : {found[i][2]}" if found[i][0] == 'zip' else '') if i in found else ''))
     missing = [i for i, _, _ in wanted if i not in found and i != "mtoken"]
@@ -104,16 +104,13 @@ def main():
         for name in ("railway-dsc.ps1", "install.cmd", "doctor.cmd", "README-WINDOWS.txt"):
             z.write(os.path.join(HERE, name), f"{top}/{name}")
         for i, src in sorted(found.items()):
-            name = os.path.basename(src[2])
+            name = os.path.basename(src[2] or src[1])
             if src[0] == "file":
                 z.write(src[1], f"{top}/installers/{name}", zipfile.ZIP_STORED)
             else:
                 with zipfile.ZipFile(src[1]) as zz, zz.open(src[2]) as f, z.open(zipfile.ZipInfo(f"{top}/installers/{name}", (2026, 12, 6, 0, 0, 0)), "w", force_zip64=True) as w:
                     for b in iter(lambda: f.read(1 << 20), b""):
                         w.write(b)
-        if not a.no_java:
-            jpath, jname = fetch_java(os.path.dirname(out))
-            z.write(jpath, f"{top}/installers/{jname}", zipfile.ZIP_STORED)
     os.chmod(out + ".part", 0o600)                    # vendor programs: owner only
     os.replace(out + ".part", out)
     print(f"written {out} ({os.path.getsize(out) // (1 << 20)} MB) - private, do not publish")

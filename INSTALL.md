@@ -171,9 +171,9 @@ the doctor (step 4) whatever happens.
 On Windows the vendors' installers make the signers work by themselves, so the Windows edition is
 one PowerShell script, `windows/railway-dsc.ps1`, that:
 
-- finds the vendors' installers and accepts only the tested builds (pinned SHA-256) or files with a
-  valid signature from the expected publisher (eMudhra, NIC, Longmai, Eclipse), then installs them
-  silently
+- finds the vendors' installers and runs only the tested builds (pinned SHA-256; a newer vendor build
+  is refused and its hash shown so it can be reviewed). Each installer is copied into a folder only
+  administrators can write, checked there and installed silently from there
 - installs Java 8 (Eclipse Temurin) for CrisSigner and IREPSSigner, which do not ship their own, and
   gives CrisSigner the `jre` folder its launcher looks for
 - trusts eOfficeCA2022 and the CCA India 2022 roots, adds the `eoffsigner.eoffice.gov.in` hosts entry
@@ -182,14 +182,16 @@ one PowerShell script, `windows/railway-dsc.ps1`, that:
 - installs the mToken driver when an mToken is plugged in, and tells you which driver is missing for
   other tokens
 - registers a watchdog task that checks every signer every 3 minutes and restarts one that stopped
-  answering
+  answering. It only starts signers from folders an administrator set up (machine-wide uninstall entry,
+  all-users Startup), and the doctor warns when a vendor's install folder can be changed by every
+  user of the PC (IREPSSigner's default `C:\IREPSSigner` usually can)
 
 **1. Get it.** Either the ready-made zip `railway-dsc-windows-0.1.0.zip` (415 MB, all installers and
 Java inside, private: same access as the Linux bundle,
 <https://github.com/rajmrec2002/railway-dsc-suite-private/releases/tag/windows-0.1.0>), or only the
 `windows` folder of this repository plus the vendors' installers in your `Downloads` folder:
 `CrisSigner.msi`, `IREPSSigner.msi`, NIC's `DigitalSignerService 4.1.8 Windows Installer x64.zip`
-(and/or the 7.0.6 zip), and for an mToken `mToken_Windows_driver.zip`. Java 8 is then downloaded.
+(and/or the 7.0.6 zip), and for an mToken `mToken_Windows_driver.zip`. Java 8 is then downloaded (a pinned Temurin build).
 
 **2. Unzip** it (right-click > *Extract All*). Plug in your DSC token.
 

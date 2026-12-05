@@ -44,15 +44,16 @@ $Signers = @(
     [pscustomobject]@{ Id = 'ireps';    Label = 'IREPSSigner';                Port = 2175;  Kind = 'ws';   TlsName = '127.0.0.1'; Exe = 'IREPSSigner.exe'; Name = 'IREPSSigner'; Ver = ''; Folder = 'IREPSSigner' }
 )
 
-# Vendor installers. A file is accepted when its SHA-256 is the pinned build, or when Windows
-# confirms a valid Authenticode signature from the expected publisher (newer official builds).
+# Vendor installers: only these exact builds (SHA-256) are ever run. A newer vendor build is
+# refused with its hash printed, so it can be reviewed and added here.
 $Installers = @(
-    @{ Id = 'cris';     Pattern = 'CrisSigner*.msi';                     Sha = 'AAA1C7AAB92304AD0C0985ADD3561902FEF2D6ABF46E4ED602E8F8F8B339B442'; Publisher = 'eMudhra' }
-    @{ Id = 'ireps';    Pattern = 'IREPSSigner*.msi';                    Sha = '1969E090F462B59A1502A6809A8F74D9BE9F03EA9B43E83F83E6022F5DE3D675'; Publisher = 'eMudhra' }
-    @{ Id = 'eoffice';  Pattern = 'Digital Signer Service 4.1.8*.msi';   Sha = 'E97EB27250FFAD7174FA73641B6270572F61A8C779665DC55F6209ACD8A64D78'; Publisher = 'National Informatics' }
-    @{ Id = 'eoffice7'; Pattern = 'Digital Signer Service 7.0.6*.msi';   Sha = '46C513EB7D792EC5B58AA3DB4641407D87DAC53FF95705B94401780FE7188F4A'; Publisher = 'National Informatics' }
-    @{ Id = 'mtoken';   Pattern = 'mToken*CryptoID*.exe';                Sha = '1F4D39BFA3157A1896F61F9280A51BBB2115DCB932F899AACE79CF401ACC514C'; Publisher = 'Longmai' }
-    @{ Id = 'temurin8'; Pattern = 'OpenJDK8U-jre_x64_windows_hotspot*.msi'; Sha = '';                                                                   Publisher = 'Eclipse' }
+    @{ Id = 'cris';     Pattern = 'CrisSigner*.msi';                      Sha = 'AAA1C7AAB92304AD0C0985ADD3561902FEF2D6ABF46E4ED602E8F8F8B339B442' }
+    @{ Id = 'ireps';    Pattern = 'IREPSSigner*.msi';                     Sha = '1969E090F462B59A1502A6809A8F74D9BE9F03EA9B43E83F83E6022F5DE3D675' }
+    @{ Id = 'eoffice';  Pattern = 'Digital Signer Service 4.1.8*.msi';    Sha = 'E97EB27250FFAD7174FA73641B6270572F61A8C779665DC55F6209ACD8A64D78' }
+    @{ Id = 'eoffice7'; Pattern = 'Digital Signer Service 7.0.6*.msi';    Sha = '46C513EB7D792EC5B58AA3DB4641407D87DAC53FF95705B94401780FE7188F4A' }
+    @{ Id = 'mtoken';   Pattern = 'mToken*CryptoID*.exe';                 Sha = '1F4D39BFA3157A1896F61F9280A51BBB2115DCB932F899AACE79CF401ACC514C' }
+    @{ Id = 'temurin8'; Pattern = 'OpenJDK8U-jre_x64_windows_hotspot*.msi'; Sha = '595E113A6E208B032C092C23C5527FC811BA9CF7E7D5FE61184EC7A163A305BC'
+       Url = 'https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jre_x64_windows_hotspot_8u514b01.msi' }
 )
 $Zips = @('*DigitalSignerService*Windows*Installer*.zip', 'mToken*Windows*driver*.zip')
 
@@ -104,17 +105,16 @@ function Get-ChosenSigners($Conf) {
     return @($Signers | Where-Object { $ids -contains $_.Id })
 }
 
-function Get-UninstallEntries {
-    $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-            'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+function Get-UninstallEntries([switch]$MachineOnly) {
+    $keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+              'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+    if (-not $MachineOnly) { $keys += 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' }
     return @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName })
 }
 
 function Get-StartupTargets {
     $sh = New-Object -ComObject WScript.Shell
-    $dirs = @([Environment]::GetFolderPath('CommonStartup'), [Environment]::GetFolderPath('Startup'))
-    foreach ($d in $dirs) {
+    foreach ($d in @([Environment]::GetFolderPath('CommonStartup'))) {     # all-users: only admins can write it
         if (-not $d -or -not (Test-Path $d)) { continue }
         foreach ($l in Get-ChildItem $d -Filter *.lnk -ErrorAction SilentlyContinue) {
             $t = $sh.CreateShortcut($l.FullName).TargetPath
@@ -123,17 +123,13 @@ function Get-StartupTargets {
     }
 }
 
-# The folder a signer is installed in, or $null.
+# The folder a signer is installed in, or $null. Only places an administrator set up are trusted
+# (machine-wide uninstall entry, all-users Startup shortcut), so another user of this PC cannot
+# plant a program for the watchdog to start: a folder in C:\ alone is never enough.
 function Find-SignerDir($S) {
     $cands = New-Object System.Collections.Generic.List[string]
-    # 1. the program listening on the signer's port (also tells 4.1.8 and 7.0.6 apart)
-    foreach ($c in Get-ListenInfo $S.Port) {
-        $d = (Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)" -ErrorAction SilentlyContinue).ExecutablePath
-        for ($i = 0; $d -and $i -lt 4; $i++) { $d = Split-Path $d -Parent; if ($d) { $cands.Add($d) } }
-    }
-    # 2. its uninstall entry, 3. its Startup shortcut, 4. the vendors' default folders
     $known = $false
-    foreach ($e in Get-UninstallEntries) {
+    foreach ($e in Get-UninstallEntries -MachineOnly) {
         if ($e.DisplayName -notmatch $S.Name) { continue }
         if ($S.Ver -and -not (($e.PSObject.Properties['DisplayVersion'] -and "$($e.DisplayVersion)".StartsWith($S.Ver)) -or $e.DisplayName -match [regex]::Escape($S.Ver))) { continue }
         $known = $true
@@ -143,8 +139,10 @@ function Find-SignerDir($S) {
     foreach ($t in Get-StartupTargets) {
         if ((Split-Path $t -Leaf) -ieq $S.Exe -and (-not $S.Ver -or $known -or $t -match [regex]::Escape($S.Ver))) { $cands.Add((Split-Path $t -Parent)) }
     }
-    foreach ($base in @('C:\', $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
-        if ($base -and $S.Folder) { $cands.Add((Join-Path $base "$($S.Folder)\$($S.Folder)")); $cands.Add((Join-Path $base $S.Folder)) }
+    if ($known -and $S.Folder) {      # the vendor's default folders, only for a product the uninstall list knows
+        foreach ($base in @('C:\', $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+            if ($base) { $cands.Add((Join-Path $base "$($S.Folder)\$($S.Folder)")); $cands.Add((Join-Path $base $S.Folder)) }
+        }
     }
     foreach ($c in $cands) {
         if (-not $c -or -not (Test-Path $c)) { continue }
@@ -153,6 +151,18 @@ function Find-SignerDir($S) {
         if ($f) { return $f.DirectoryName }
     }
     return $null
+}
+
+# True if ordinary users may change files in $Dir (then anyone using this PC could replace the signer).
+function Test-UserWritable([string]$Dir) {
+    $open = 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4'      # Everyone, Authenticated Users, Users, INTERACTIVE
+    $write = [Security.AccessControl.FileSystemRights]'WriteData, AppendData, Write, Modify, FullControl'
+    foreach ($a in (Get-Acl $Dir).Access) {
+        if ($a.AccessControlType -ne 'Allow') { continue }
+        try { $sid = $a.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { continue }
+        if ($open -contains $sid -and ($a.FileSystemRights -band $write)) { return $true }
+    }
+    return $false
 }
 
 function Get-ListenInfo([int]$Port) {
@@ -280,26 +290,34 @@ function Expand-VendorZips([string[]]$Roots) {
     return $null
 }
 
-# Returns @{ Path; Why } for the best acceptable installer of $Id, or $null.
+# A folder only administrators can write. Installers are copied here, checked here and run from
+# here, so nothing can swap the file between the check and the elevated install.
+function Get-Staging {
+    $d = Join-Path $Root 'staging'
+    New-Item -ItemType Directory -Force -Path $d | Out-Null
+    & icacls.exe $d /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "could not restrict $d to administrators" }
+    return $d
+}
+
+# Returns @{ Path; Why } - a checked copy in the staging folder of the pinned build of $Id - or $null.
 function Find-Installer([string]$Id, [string[]]$Roots) {
     $k = $Installers | Where-Object { $_.Id -eq $Id }
     $files = @()
     foreach ($root in $Roots) { $files += @(Get-ChildItem $root -Recurse -Depth 4 -File -Filter $k.Pattern -ErrorAction SilentlyContinue) }
-    $signed = $null
-    foreach ($f in ($files | Sort-Object LastWriteTime -Descending)) {
-        # files from a downloaded zip carry the internet mark, which makes silent installers stop at a prompt
-        if ($k.Sha -and (Get-FileHash $f.FullName -Algorithm SHA256).Hash -eq $k.Sha) { Unblock-File $f.FullName -ErrorAction SilentlyContinue; return @{ Path = $f.FullName; Why = 'checksum matches the tested build' } }
-        if (-not $signed) {
-            $sig = Get-AuthenticodeSignature $f.FullName
-            if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match $k.Publisher) {
-                $signed = @{ Path = $f.FullName; Why = "signed by $($sig.SignerCertificate.GetNameInfo('SimpleName', $false)) (not the tested build)" }
-            } else {
-                Warn "ignoring $($f.FullName): unknown build and no valid '$($k.Publisher)' signature"
-            }
+    $stage = Get-Staging
+    foreach ($f in $files) {
+        $copy = Join-Path $stage $f.Name
+        Copy-Item -LiteralPath $f.FullName -Destination $copy -Force
+        $h = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
+        if ($h -eq $k.Sha) {
+            Unblock-File -LiteralPath $copy -ErrorAction SilentlyContinue    # drop the internet mark: silent installers stop at it
+            return @{ Path = $copy; Why = "tested build, from $($f.FullName)" }
         }
+        Remove-Item -LiteralPath $copy -Force
+        Warn "ignoring $($f.FullName): not the tested build (SHA-256 $h)"
     }
-    if ($signed) { Unblock-File $signed.Path -ErrorAction SilentlyContinue }
-    return $signed
+    return $null
 }
 
 function Install-Msi([string]$Path, [string]$Log, [string[]]$Extra = @()) {
@@ -316,13 +334,12 @@ function Install-Java8([string[]]$Roots) {
     $i = Find-Installer 'temurin8' $Roots
     $msi = if ($i) { $i.Path } else { $null }
     if (-not $msi) {
-        Say '    ' 'Downloading Eclipse Temurin 8 (Java 8 runtime) from adoptium.net ...'
+        $k = $Installers | Where-Object { $_.Id -eq 'temurin8' }
+        Say '    ' 'Downloading Eclipse Temurin 8 (Java 8 runtime) from github.com/adoptium ...'
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $a = Invoke-RestMethod 'https://api.adoptium.net/v3/assets/latest/8/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse'
-        $inst = $a[0].binary.installer
-        $msi = Join-Path $env:TEMP $inst.name
-        Invoke-WebRequest $inst.link -OutFile $msi -UseBasicParsing
-        if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $inst.checksum.ToUpper()) { throw "Java download does not match its published checksum" }
+        $msi = Join-Path (Get-Staging) (Split-Path $k.Url -Leaf)
+        Invoke-WebRequest $k.Url -OutFile $msi -UseBasicParsing
+        if ((Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash -ne $k.Sha) { Remove-Item -LiteralPath $msi -Force; throw 'Java download is not the expected file (checksum differs)' }
     }
     # FeatureOracleJavaSoft writes HKLM\SOFTWARE\JavaSoft, where IREPSSigner's launcher looks for Java 8
     Install-Msi $msi (Join-Path $Root 'java8-install.log') @('ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJavaHome,FeatureOracleJavaSoft')
@@ -380,7 +397,7 @@ function Invoke-InstallElevated([string]$Choice, [string]$User) {
             $dir = Find-SignerDir $s
             if ($dir) { Ok "$($s.Label) already installed in $dir"; continue }
             $i = Find-Installer $s.Id $roots
-            if (-not $i) { Fail "$($s.Label): installer not found"; Fix "put the vendor's installer (.msi, or NIC's .zip) in Downloads or next to this script, then run install again"; continue }
+            if (-not $i) { Fail "$($s.Label): tested installer not found"; Fix "put the vendor's installer (.msi, or NIC's .zip) in Downloads or next to this script, then run install again"; continue }
             Say '    ' "Installing $($s.Label) from $($i.Path) ($($i.Why)) ..."
             Install-Msi $i.Path (Join-Path $Root "$($s.Id)-install.log")
             $dir = Find-SignerDir $s
@@ -501,6 +518,7 @@ function Invoke-Doctor {
         if (-not $p.Ok) { DFail "$($s.Label) (port $($s.Port)) not answering: $($p.Error)"; Fix 'railway-dsc.ps1 restart  (the watchdog also restarts it within 3 minutes)' }
         elseif (-not $p.Trusted) { DWarn "$($s.Label) answers on port $($s.Port) but Windows does not trust its certificate: the portal will say it cannot reach the signer"; Fix $(if ($s.Kind -eq 'http') { 'run install (adds eOfficeCA2022 and the hosts entry)' } else { "run $dir\certificate.bat once, then restart the browser" }) }
         else { DOk "$($s.Label) answers on port $($s.Port) with a trusted certificate ($dir)" }
+        if (Test-UserWritable $dir) { DWarn "$dir can be changed by every user of this PC (the vendor's install folder): on a shared PC someone could replace the signer"; Fix 'only let people you trust log in to this PC, or reinstall the signer into Program Files' }
         if (Test-OpenToNetwork $s.Port) {
             $rule = Get-NetFirewallRule -DisplayName $FwRule -ErrorAction SilentlyContinue
             if ($rule -and $rule.Enabled -eq 'True') { DOk "port $($s.Port) listens on all interfaces, but the firewall rule keeps other computers out" }
