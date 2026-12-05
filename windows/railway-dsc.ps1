@@ -324,7 +324,9 @@ function Reset-Root {
     }
     # created with its ACL in one step: there is no moment where ProgramData's "users may add" applies
     if (Test-Path -LiteralPath $Root) { throw "$Root reappeared while installing; run install again" }
-    [IO.Directory]::CreateDirectory($Root, $acl) | Out-Null
+    [IO.Directory]::CreateDirectory($Root, $acl) | Out-Null       # also "succeeds" on something made there meanwhile, hence:
+    if ((Get-Item -LiteralPath $Root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$Root is a link, not a folder; run install again" }
+    Set-Acl -LiteralPath $Root -AclObject $acl
     if (-not (Test-AdminOwned $Root) -or @(Get-ChildItem -LiteralPath $Root -Force).Count) { throw "$Root is not a new administrators-only folder; run install again" }
 }
 
