@@ -314,7 +314,6 @@ function Reset-Root {
     if (Test-Path -LiteralPath $old) { & cmd.exe /d /c rd /s /q "`"$old`"" 2>$null; Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $old) { throw "could not remove $old" }
     if (Test-Path -LiteralPath $Root) { Move-Item -LiteralPath $Root -Destination $old -Force }
-    New-Item -ItemType Directory -Path $Root -ErrorAction Stop | Out-Null
     $adm = New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'
     $acl = New-Object Security.AccessControl.DirectorySecurity
     $acl.SetOwner($adm)
@@ -323,8 +322,10 @@ function Reset-Root {
     foreach ($r in @(@('S-1-5-32-544', 'FullControl'), @('S-1-5-18', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
         $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule ((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], $inh, 'None', 'Allow')))
     }
-    Set-Acl -LiteralPath $Root -AclObject $acl
-    if (-not (Test-AdminOwned $Root)) { throw "could not make $Root owned by administrators" }
+    # created with its ACL in one step: there is no moment where ProgramData's "users may add" applies
+    if (Test-Path -LiteralPath $Root) { throw "$Root reappeared while installing; run install again" }
+    [IO.Directory]::CreateDirectory($Root, $acl) | Out-Null
+    if (-not (Test-AdminOwned $Root) -or @(Get-ChildItem -LiteralPath $Root -Force).Count) { throw "$Root is not a new administrators-only folder; run install again" }
 }
 
 # Installers are copied here, checked here and run from here, inside the protected $Root, so
