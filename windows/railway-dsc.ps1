@@ -140,17 +140,31 @@ function Find-SignerDir($S) {
         if ((Split-Path $t -Leaf) -ieq $S.Exe -and (-not $S.Ver -or $known -or $t -match [regex]::Escape($S.Ver))) { $cands.Add((Split-Path $t -Parent)) }
     }
     if ($known -and $S.Folder) {      # the vendor's default folders, only for a product the uninstall list knows
-        foreach ($base in @('C:\', $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, 'C:\')) {
             if ($base) { $cands.Add((Join-Path $base "$($S.Folder)\$($S.Folder)")); $cands.Add((Join-Path $base $S.Folder)) }
         }
     }
     foreach ($c in $cands) {
-        if (-not $c -or -not (Test-Path $c)) { continue }
-        if (Test-Path (Join-Path $c $S.Exe)) { return (Resolve-Path $c).Path }
-        $f = Get-ChildItem $c -Recurse -Depth 2 -Filter $S.Exe -File -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($f) { return $f.DirectoryName }
+        if (-not $c -or -not (Test-Path -LiteralPath $c)) { continue }
+        $exe = Join-Path $c $S.Exe
+        if (-not (Test-Path -LiteralPath $exe)) {
+            $f = Get-ChildItem -LiteralPath $c -Recurse -Depth 2 -Filter $S.Exe -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $f) { continue }
+            $exe = $f.FullName
+        }
+        # an installer (running as SYSTEM/admin) leaves the folder and exe owned by administrators;
+        # a copy another user planted is owned by that user
+        if ((Test-AdminOwned (Split-Path $exe -Parent)) -and (Test-AdminOwned $exe)) { return (Split-Path $exe -Parent) }
+        Warn "ignoring $exe for $($S.Label): not owned by administrators"
     }
     return $null
+}
+
+$TrustedOwners = 'S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'   # Administrators, SYSTEM, TrustedInstaller
+
+function Test-AdminOwned([string]$Path) {
+    try { $o = (Get-Acl -LiteralPath $Path).GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { return $false }
+    return ($TrustedOwners -contains $o)
 }
 
 # True if ordinary users may change files in $Dir (then anyone using this PC could replace the signer).
@@ -290,13 +304,34 @@ function Expand-VendorZips([string[]]$Roots) {
     return $null
 }
 
-# A folder only administrators can write. Installers are copied here, checked here and run from
-# here, so nothing can swap the file between the check and the elevated install.
+# ProgramData lets every user create folders, so a $Root made in advance by someone else (or a
+# link put in its place) could be changed under the elevated install. Each install therefore moves
+# the old folder aside (rd /s /q removes links without following them) and builds a new one,
+# owned by Administrators, with a protected ACL: administrators and SYSTEM may change it, users read.
+function Reset-Root {
+    $script:SelfText = Get-Content -LiteralPath $PSCommandPath -Raw      # this script may live in $Root
+    $old = "$Root.old"
+    if (Test-Path -LiteralPath $old) { & cmd.exe /d /c rd /s /q "`"$old`"" 2>$null; Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $old) { throw "could not remove $old" }
+    if (Test-Path -LiteralPath $Root) { Move-Item -LiteralPath $Root -Destination $old -Force }
+    New-Item -ItemType Directory -Path $Root -ErrorAction Stop | Out-Null
+    $adm = New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetOwner($adm)
+    $acl.SetAccessRuleProtection($true, $false)
+    $inh = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    foreach ($r in @(@('S-1-5-32-544', 'FullControl'), @('S-1-5-18', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
+        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule ((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], $inh, 'None', 'Allow')))
+    }
+    Set-Acl -LiteralPath $Root -AclObject $acl
+    if (-not (Test-AdminOwned $Root)) { throw "could not make $Root owned by administrators" }
+}
+
+# Installers are copied here, checked here and run from here, inside the protected $Root, so
+# nothing can swap the file between the check and the elevated install.
 function Get-Staging {
     $d = Join-Path $Root 'staging'
-    New-Item -ItemType Directory -Force -Path $d | Out-Null
-    & icacls.exe $d /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "could not restrict $d to administrators" }
+    if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -ErrorAction Stop | Out-Null }
     return $d
 }
 
@@ -363,9 +398,8 @@ function Set-CrisJava([string]$Dir, [string]$JavaHome) {
 }
 
 function Register-Watchdog([string]$User) {
-    New-Item -ItemType Directory -Force -Path $Root | Out-Null
     $ps = Join-Path $Root 'railway-dsc.ps1'
-    if ($PSCommandPath -ne $ps) { Copy-Item $PSCommandPath $ps -Force }
+    Set-Content -LiteralPath $ps -Value $script:SelfText -NoNewline -Encoding UTF8
     $psArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$ps`" heal"
     # conhost --headless keeps the console window from flashing every 3 minutes (Windows 10 2004+)
     if ([Environment]::OSVersion.Version.Build -ge 19041) { $act = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe $psArgs" }
@@ -379,7 +413,7 @@ function Register-Watchdog([string]$User) {
 }
 
 function Invoke-InstallElevated([string]$Choice, [string]$User) {
-    New-Item -ItemType Directory -Force -Path $Root | Out-Null
+    Reset-Root
     Start-Transcript -Path (Join-Path $Root 'install.log') -Force | Out-Null
     try {
         Write-Host "Railway DSC Signer Suite for Windows $Version - install (eOffice: $Choice, user: $User)"
@@ -598,7 +632,7 @@ function Invoke-Uninstall {
     }
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     Remove-NetFirewallRule -DisplayName $FwRule -ErrorAction SilentlyContinue
-    Remove-Item $Root -Recurse -Force -ErrorAction SilentlyContinue
+    foreach ($d in @($Root, "$Root.old")) { if (Test-Path -LiteralPath $d) { & cmd.exe /d /c rd /s /q "`"$d`"" 2>$null } }   # rd does not follow links
     Ok 'watchdog task, firewall rule and settings removed'
     Write-Host 'The signers, Java 8 and the root certificates stay installed. Remove the signers in'
     Write-Host 'Settings > Apps if you no longer need them.'
