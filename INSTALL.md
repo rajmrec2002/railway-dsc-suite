@@ -212,7 +212,7 @@ powershell -ExecutionPolicy Bypass -File .\railway-dsc.ps1 doctor
 ```
 
 Other commands: `restart` (restart the signers), `uninstall` (removes the watchdog task and firewall
-rule; the signers stay, remove them in *Settings > Apps*). Logs: `C:\ProgramData\railway-dsc\install.log`
+rule; the signers stay, remove them in *Settings > Apps*). Logs: `C:\Program Files\railway-dsc\install.log`
 and `%LOCALAPPDATA%\railway-dsc\heal.log`.
 
 Running the Linux suite inside WSL is not recommended: the token would have to be attached to WSL

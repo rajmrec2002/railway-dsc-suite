@@ -29,7 +29,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'      # Invoke-WebRequest is very slow with the progress bar
 $Version = '0.1.0'
-$Root = Join-Path $env:ProgramData 'railway-dsc'          # config + installed copy of this script
+$Root = Join-Path $(if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }) 'railway-dsc'   # only admins can create folders here          # config + installed copy of this script
 $UserDir = Join-Path $env:LOCALAPPDATA 'railway-dsc'      # watchdog state and log (per user)
 $ConfFile = Join-Path $Root 'config.json'
 $TaskName = 'Railway DSC watchdog'
@@ -304,30 +304,18 @@ function Expand-VendorZips([string[]]$Roots) {
     return $null
 }
 
-# ProgramData lets every user create folders, so a $Root made in advance by someone else (or a
-# link put in its place) could be changed under the elevated install. Each install therefore moves
-# the old folder aside (rd /s /q removes links without following them) and builds a new one,
-# owned by Administrators, with a protected ACL: administrators and SYSTEM may change it, users read.
+# $Root is in Program Files, where only administrators can create or change folders (users read),
+# so nobody else can prepare it in advance. Each install still starts from a new folder: the old
+# one is moved aside and removed with rd, which deletes links without following them.
 function Reset-Root {
     $script:SelfText = Get-Content -LiteralPath $PSCommandPath -Raw      # this script may live in $Root
     $old = "$Root.old"
     if (Test-Path -LiteralPath $old) { & cmd.exe /d /c rd /s /q "`"$old`"" 2>$null; Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $old) { throw "could not remove $old" }
     if (Test-Path -LiteralPath $Root) { Move-Item -LiteralPath $Root -Destination $old -Force }
-    $adm = New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'
-    $acl = New-Object Security.AccessControl.DirectorySecurity
-    $acl.SetOwner($adm)
-    $acl.SetAccessRuleProtection($true, $false)
-    $inh = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
-    foreach ($r in @(@('S-1-5-32-544', 'FullControl'), @('S-1-5-18', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
-        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule ((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], $inh, 'None', 'Allow')))
-    }
-    # created with its ACL in one step: there is no moment where ProgramData's "users may add" applies
-    if (Test-Path -LiteralPath $Root) { throw "$Root reappeared while installing; run install again" }
-    [IO.Directory]::CreateDirectory($Root, $acl) | Out-Null       # also "succeeds" on something made there meanwhile, hence:
-    if ((Get-Item -LiteralPath $Root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$Root is a link, not a folder; run install again" }
-    Set-Acl -LiteralPath $Root -AclObject $acl
-    if (-not (Test-AdminOwned $Root) -or @(Get-ChildItem -LiteralPath $Root -Force).Count) { throw "$Root is not a new administrators-only folder; run install again" }
+    New-Item -ItemType Directory -Path $Root -ErrorAction Stop | Out-Null    # fails if anything is there
+    $it = Get-Item -LiteralPath $Root -Force
+    if (($it.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not (Test-AdminOwned $Root)) { throw "$Root is not a new administrators' folder" }
 }
 
 # Installers are copied here, checked here and run from here, inside the protected $Root, so

@@ -32,7 +32,7 @@ mToken is plugged in. For other tokens (ePass2003, ProxKey, Hypersecu, InnaIT,
 SafeNet, ...) install the driver from the token vendor first; the doctor tells
 you when it is missing.
 
-Logs: C:\ProgramData\railway-dsc\install.log and
+Logs: C:\Program Files\railway-dsc\install.log and
 %LOCALAPPDATA%\railway-dsc\heal.log
 
 This folder contains vendor programs. Keep it private; do not upload it.
