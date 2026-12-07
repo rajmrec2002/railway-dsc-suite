@@ -101,7 +101,7 @@ def main():
     out = a.out or os.path.abspath(f"railway-dsc-windows-{version()}.zip")
     top = f"railway-dsc-windows-{version()}"
     with zipfile.ZipFile(out + ".part", "w", zipfile.ZIP_DEFLATED) as z:
-        for name in ("railway-dsc.ps1", "install.cmd", "doctor.cmd", "README-WINDOWS.txt"):
+        for name in ("railway-dsc.ps1", "railway-dsc-gui.ps1", "install.cmd", "doctor.cmd", "gui.cmd", "README-WINDOWS.txt"):
             z.write(os.path.join(HERE, name), f"{top}/{name}")
         for i, src in sorted(found.items()):
             name = os.path.basename(src[2] or src[1])

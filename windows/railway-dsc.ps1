@@ -13,7 +13,7 @@ Run in Windows Terminal (PowerShell), from the folder that holds this script:
     powershell -ExecutionPolicy Bypass -File .\railway-dsc.ps1 install
     powershell -ExecutionPolicy Bypass -File .\railway-dsc.ps1 doctor
 
-Commands: install | doctor | restart | heal | uninstall | help
+Commands: install | doctor | gui | restart | heal | uninstall | help
 Options : -EOffice 4|7|both   which eOffice signer (asked when not given)
           -From "DIR;DIR"     where to look for the vendor installers
                               (default: this folder, Downloads, Desktop)
@@ -634,6 +634,11 @@ switch ($Command.ToLower()) {
     'repair'    { Invoke-Install }
     'doctor'    { Invoke-Doctor }
     'status'    { Invoke-Doctor }
+    'gui'       {
+        $g = Join-Path $PSScriptRoot 'railway-dsc-gui.ps1'
+        if (-not (Test-Path -LiteralPath $g)) { throw "GUI script not found: $g" }
+        & $g -SuiteScript $PSCommandPath
+    }
     'heal'      { Invoke-Heal }
     'restart'   { Invoke-Restart }
     'uninstall' { Invoke-Uninstall }

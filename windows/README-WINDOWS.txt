@@ -15,6 +15,7 @@ answering.
    portals and back in.
 
 Check at any time: double-click doctor.cmd.
+Graphical manager (drivers, services, issues & logs): double-click gui.cmd.
 
 From Windows Terminal (PowerShell), in this folder:
 
